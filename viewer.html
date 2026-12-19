@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Living Forest v4 · Viewer</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0d12; --panel: #10151c; --panel2: #141a23; --line: #1d2631; --line2: #2a3544;
+    --text: #c9d2dc; --dim: #7d8a99; --faint: #556170; --moss: #8fbf6a; --moss2: #4f7d3a;
+    --amber: #e0a85a; --rose: #d98aa0; --sky: #7fa9d6; --moon: #c9cfdd; --bad: #d4705f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 12px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #1b2430; border-color: #36455a; }
+  button.on { background: #22351d; border-color: var(--moss2); color: #dcefcd; }
+  button svg { display: block; }
+  button.ghost { background: transparent; border-color: transparent; color: var(--dim); }
+  button.ghost:hover { color: var(--text); background: var(--panel2); }
+  select, input[type=text], input[type=number] { background: #0b1016; border: 1px solid var(--line2); border-radius: 4px; padding: 3px 6px; }
+  input[type=range] { accent-color: var(--moss); width: 100%; margin: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line2); background: transparent; color: var(--dim); }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: #22351d; color: #dcefcd; }
+
+  /* header */
+  header { display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { margin: 0; font-size: 13px; font-weight: 600; color: var(--moss); letter-spacing: .02em; }
+  header h1 span { color: var(--faint); font-weight: 400; }
+  header .grow { flex: 1; }
+  header .tools { display: flex; gap: 6px; align-items: center; }
+  #abBar { display: none; gap: 6px; align-items: center; }
+  #abBar.show { display: flex; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #1e2a1a; border: 1px solid var(--moss2); color: #dcefcd;
+    padding: 6px 12px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
+  #toast.show { opacity: 1; }
+
+  /* main split */
+  main { display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
+  #left { display: grid; grid-template-rows: 1fr auto; min-width: 0; min-height: 0; }
+  #stage { position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    background: radial-gradient(ellipse at center, #0e131a 0%, #080a0e 100%); }
+  #view { image-rendering: pixelated; image-rendering: crisp-edges; display: block; box-shadow: 0 0 0 1px #1a222c, 0 10px 40px rgba(0,0,0,.5); cursor: crosshair; }
+  #divider { position: absolute; top: 0; bottom: 0; width: 16px; margin-left: -8px; cursor: ew-resize; display: none; }
+  #divider::after { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,.75); box-shadow: 0 0 6px rgba(0,0,0,.6); }
+  #divider .knob { position: absolute; top: 50%; left: 0; width: 16px; height: 34px; margin-top: -17px; background: #e8ede6; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+  .lane-tag { position: absolute; top: 10px; font: 600 11px var(--mono); padding: 2px 7px; border-radius: 4px; background: rgba(5,8,12,.72); color: #e8efe2; display: none; pointer-events: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #probe { position: absolute; left: 10px; bottom: 8px; font: 11px var(--mono); color: #cfd8cc; background: rgba(5,8,12,.72); padding: 3px 7px; border-radius: 4px; pointer-events: none; display: none; white-space: pre; }
+  #stageMsg { position: absolute; color: var(--dim); font: 12px var(--mono); }
+
+  /* timeline */
+  #timeline { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 14px 10px; display: grid; gap: 6px; }
+  .transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #clock { font: 600 15px var(--mono); color: #eef3ea; letter-spacing: .02em; min-width: 260px; }
+  #clock small { color: var(--dim); font-weight: 400; font-size: 11px; margin-left: 6px; }
+  .jumps { display: flex; gap: 3px; flex-wrap: wrap; }
+  .jumps button { padding: 2px 7px; font-size: 11px; }
+  .track { position: relative; height: 44px; }
+  .track canvas { width: 100%; height: 100%; display: block; border-radius: 5px; cursor: pointer; }
+  .track .lbl { position: absolute; left: -2px; top: -1px; font-size: 10px; color: var(--faint); transform: translateX(-100%); padding-right: 6px; }
+  .trackrow { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: center; }
+  .trackrow .side { font: 11px var(--mono); color: var(--dim); text-align: center; }
+  .trackrow .side button { padding: 1px 6px; }
+  #tip { position: fixed; pointer-events: none; background: #0b0f15; border: 1px solid var(--line2); color: var(--text); font: 11px var(--mono);
+    padding: 3px 7px; border-radius: 4px; display: none; z-index: 40; white-space: nowrap; }
+
+  /* sidebar */
+  aside { border-left: 1px solid var(--line); background: var(--panel); display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; color: var(--dim); padding: 8px 4px; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: #e8efe2; border-bottom-color: var(--moss); background: transparent; }
+  .pane { overflow: auto; padding: 10px 14px 18px; display: none; }
+  .pane.on { display: block; }
+  h3 { margin: 14px 0 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  h3:first-child { margin-top: 2px; }
+  .f { display: grid; grid-template-columns: 92px 1fr 54px; gap: 6px; align-items: center; margin: 4px 0; }
+  .f > label { color: var(--dim); font-size: 11px; }
+  .f > output { font: 11px var(--mono); color: #e2e9df; text-align: right; }
+  .f2 { display: flex; gap: 6px; align-items: center; margin: 5px 0; }
+  .f2 > * { min-width: 0; }
+  .grow { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+  .chips button { font-size: 11px; padding: 2px 7px; }
+  .note { color: var(--faint); font-size: 10.5px; margin: 4px 0; }
+  .warn { color: var(--amber); }
+  .kv { display: grid; grid-template-columns: 96px 1fr; gap: 1px 8px; font: 11px var(--mono); }
+  .kv .k { color: var(--dim); }
+  .bar { display: grid; grid-template-columns: 96px 1fr 56px; gap: 6px; align-items: center; font: 11px var(--mono); margin: 2px 0; }
+  .bar .k { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .v { text-align: right; color: #dfe7da; }
+  .bar .t { height: 7px; background: #0b1016; border-radius: 4px; position: relative; overflow: hidden; }
+  .bar .t i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--moss); }
+  .bar .t.bi i { left: 50%; }
+  .bar .t.bi::after { content: ''; position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--line2); }
+  .flag { display: inline-block; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line2); color: var(--faint); margin: 2px 3px 2px 0; font: 10.5px var(--mono); }
+  .flag.on { color: #dcefcd; border-color: var(--moss2); background: #1b2a16; }
+  .gate-mod { margin: 8px 0 2px; font: 600 11px var(--mono); color: #dfe7da; display: flex; justify-content: space-between; }
+  .gate-mod span { color: var(--faint); font-weight: 400; }
+  .gate { display: grid; grid-template-columns: 14px 1fr; gap: 2px 6px; font: 11px var(--mono); padding: 1px 0; }
+  .gate .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; border: 1px solid var(--faint); }
+  .gate.on .dot { background: var(--moss); border-color: var(--moss); }
+  .gate .why { grid-column: 2; color: var(--faint); font-size: 10.5px; }
+  .gate.on .nm { color: #e6efe0; } .gate .nm { color: var(--dim); }
+  #dial { width: 64px; height: 64px; cursor: grab; flex: 0 0 auto; }
+  #spark { width: 100%; height: 64px; display: block; background: #0b1016; border-radius: 5px; margin-top: 6px; }
+  .err { font: 10.5px var(--mono); color: var(--bad); margin: 3px 0; word-break: break-word; }
+  .wxsum { font: 11px var(--mono); color: var(--text); background: #0b1016; border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; margin: 6px 0; white-space: pre-wrap; }
+  details summary { cursor: pointer; color: var(--dim); font-size: 11px; margin: 6px 0; }
+  kbd { font: 10px var(--mono); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--dim); }
+
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    #stage { min-height: 56vw; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    .pane { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Living Forest v4 <span>· viewer</span></h1>
+  <div id="abBar"><span class="note" style="margin:0">editing</span><div class="seg"><button data-edit="A" class="on">A</button><button data-edit="B">B</button></div>
+    <button id="abCopy" title="copy the lane you're editing into the other">⇄ copy to other</button><button id="abSwap">swap</button></div>
+  <div class="grow"></div>
+  <div class="tools">
+    <span id="fpsTop" class="note" style="margin:0 6px 0 0;font-family:var(--mono)"></span>
+    <button id="abBtn" title="A/B split compare (a)">A/B</button>
+    <button id="png1">PNG 1×</button><button id="png3">PNG 3×</button>
+    <button id="share" title="the URL already holds every control; this copies it">copy link</button>
+    <button class="ghost" id="wallBtn" title="open the wallpaper page">wallpaper ↗</button>
+  </div>
+</header>
+<main>
+  <div id="left">
+    <div id="stage">
+      <span id="stageMsg">loading the forest…</span>
+      <canvas id="view" width="640" height="360"></canvas>
+      <div id="divider"><div class="knob"></div></div>
+      <div class="lane-tag" id="tagA" style="left:10px">A</div>
+      <div class="lane-tag" id="tagB" style="right:10px">B</div>
+      <div id="probe"></div>
+    </div>
+    <div id="timeline">
+      <div class="transport">
+        <button id="playBtn" title="play / pause (space)"></button>
+        <button id="stepBtn" title="frame step (.)"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 1l7 5-7 5zM9 1h2v10H9z" fill="currentColor"/></svg></button>
+        <div class="seg" id="speeds"></div>
+        <div id="clock">—</div>
+        <div class="grow"></div>
+        <div class="jumps" id="jumps"></div>
+      </div>
+      <div class="trackrow">
+        <div class="side"><button id="dayPrev" title="−1 day (↓)">‹</button> <button id="dayNext" title="+1 day (↑)">›</button></div>
+        <div class="track" id="dayTrack"><canvas></canvas></div>
+        <div class="side" id="dayLen">—</div>
+      </div>
+      <div class="trackrow">
+        <div class="side"><button id="yrPrev">‹</button> <span id="yrLbl">—</span> <button id="yrNext">›</button></div>
+        <div class="track" id="yearTrack"><canvas></canvas></div>
+        <div class="side"><button id="nowBtn" title="jump to the real now at this place">now</button></div>
+      </div>
+    </div>
+  </div>
+  <aside>
+    <div class="tabs" id="tabs">
+      <button data-tab="scene" class="on">Scene</button><button data-tab="weather">Weather</button><button data-tab="world">World</button>
+      <button data-tab="gates">Gates</button><button data-tab="perf">Perf</button>
+    </div>
+    <div class="pane on" id="pane-scene">
+      <h3>Place</h3>
+      <div class="chips" id="placeChips"></div>
+      <div class="f2"><input type="text" id="placeQ" class="grow" placeholder="search a place…" /><button id="placeGo">find</button><button id="placeMe" title="browser location, then IP">📍 me</button></div>
+      <div class="f2"><label class="note" style="margin:0">lat</label><input type="number" id="lat" step="0.01" style="width:84px" /><label class="note" style="margin:0">lon</label><input type="number" id="lon" step="0.01" style="width:84px" /><button id="latlonGo">set</button></div>
+      <div class="note" id="placeNote">—</div>
+      <h3>World</h3>
+      <div class="f"><label>mode</label><div class="seg" id="modeSeg"><button data-mode="real">real</button><button data-mode="weekday">weekday</button></div><span></span></div>
+      <div class="f"><label>hemisphere</label><div class="seg" id="hemiSeg"><button data-hemi="auto">auto</button><button data-hemi="north">N</button><button data-hemi="south">S</button></div><span></span></div>
+      <div class="f"><label>seed</label><input type="number" id="seed" step="1" /><button id="seedRnd" title="new seed">new</button></div>
+      <div class="f"><label>magic</label><select id="magicSel" style="grid-column: span 2"><option value="on">on — now and then</option><option value="often">often</option><option value="off">off</option><optgroup label="play now (forced)"><option value="!wisp">wisp over the pond</option><option value="!ring">faerie ring</option><option value="!runes">runes on the oak</option><option value="!motes">motes on the wind</option><option value="!starfall">starfall</option><option value="!stag">spirit stag</option><option value="!wave">light through the grass</option></optgroup></select></div>
+      <h3>Inspect</h3>
+      <div class="f"><label>G-buffer view</label><select id="gview"><option>lit</option><option>albedo</option><option>normal</option><option>depth</option><option>shadow</option><option>material</option><option>emissive</option></select><span class="note" style="margin:0"><kbd>v</kbd></span></div>
+      <div class="f"><label>pixel probe</label><label class="note" style="margin:0"><input type="checkbox" id="probeOn" checked /> hover the image</label><span></span></div>
+      <div class="f"><label>render fps cap</label><input type="range" id="fpsCap" min="5" max="60" step="1" /><output id="fpsCapV"></output></div>
+      <h3>Keys</h3>
+      <div class="note"><kbd>space</kbd> play · <kbd>.</kbd> step · <kbd>←</kbd><kbd>→</kbd> ±10 min (<kbd>shift</kbd> 1 h) · <kbd>↑</kbd><kbd>↓</kbd> ±1 day · <kbd>1</kbd>–<kbd>5</kbd> speed · <kbd>v</kbd> view · <kbd>a</kbd> A/B</div>
+      <div id="modNotes"></div>
+    </div>
+    <div class="pane" id="pane-weather">
+      <h3>Source</h3>
+      <div class="seg" id="wxSeg" style="display:flex"><button data-wx="sim" style="flex:1">simulated</button><button data-wx="live" style="flex:1">live</button><button data-wx="manual" style="flex:1">lab</button></div>
+      <div class="wxsum" id="wxSum">—</div>
+      <div id="liveBox"><button id="liveFetch">fetch live weather for this place</button><div class="note" id="liveNote"></div></div>
+      <div id="labBox">
+        <h3>Presets</h3>
+        <div class="chips" id="wxPresets"></div>
+        <div class="chips"><button id="wxFromCur" title="load whatever the scene shows now (sim or live) into the sliders">← from current</button></div>
+        <h3>Sky</h3>
+        <div class="f"><label>WMO code</label><select id="w_code" style="grid-column: span 2"></select></div>
+        <div class="f"><label>cloud low</label><input type="range" id="w_cl" min="0" max="100" /><output></output></div>
+        <div class="f"><label>cloud mid</label><input type="range" id="w_cm" min="0" max="100" /><output></output></div>
+        <div class="f"><label>cloud high</label><input type="range" id="w_ch" min="0" max="100" /><output></output></div>
+        <div class="f"><label>visibility</label><input type="range" id="w_vis" min="0" max="1000" /><output></output></div>
+        <h3>Air</h3>
+        <div class="f"><label>temperature</label><input type="range" id="w_temp" min="-30" max="42" step="0.5" /><output></output></div>
+        <div class="f"><label>dew point</label><input type="range" id="w_dew" min="-35" max="30" step="0.5" /><output></output></div>
+        <div class="f"><label>humidity</label><input type="range" id="w_rh" min="5" max="100" /><output></output></div>
+        <div class="f"><label></label><label class="note" style="margin:0;grid-column:span 2"><input type="checkbox" id="w_link" checked /> keep dew ↔ humidity physical (Magnus)</label></div>
+        <h3>Precipitation</h3>
+        <div class="f"><label>rate mm/h</label><input type="range" id="w_pr" min="0" max="20" step="0.1" /><output></output></div>
+        <div class="f"><label>type</label><div class="seg" id="w_type" style="grid-column: span 2; justify-self: start"><button data-pt="auto">auto</button><button data-pt="rain">rain</button><button data-pt="snow">snow</button><button data-pt="mix">mix</button></div></div>
+        <div class="f"><label>rain, past 3 d</label><input type="range" id="w_r3" min="0" max="100" /><output></output></div>
+        <div class="f"><label>snow depth</label><input type="range" id="w_sd" min="0" max="100" /><output></output></div>
+        <h3>Wind</h3>
+        <div class="f2"><canvas id="dial" width="128" height="128" title="drag: the direction the wind blows FROM"></canvas>
+          <div class="grow">
+            <div class="f" style="grid-template-columns:52px 1fr 48px"><label>speed</label><input type="range" id="w_ws" min="0" max="30" step="0.5" /><output></output></div>
+            <div class="f" style="grid-template-columns:52px 1fr 48px"><label>gust</label><input type="range" id="w_wg" min="0" max="45" step="0.5" /><output></output></div>
+            <div class="note" id="w_dirV"></div>
+          </div></div>
+        <div class="note">Type "auto" follows the WMO code and temperature like live data does; a snow code always snows.</div>
+      </div>
+    </div>
+    <div class="pane" id="pane-world"><div id="worldOut"></div></div>
+    <div class="pane" id="pane-gates">
+      <div class="f2"><input type="text" id="gateQ" class="grow" placeholder="why is … absent? (filter)" /><label class="note" style="margin:0"><input type="checkbox" id="gateOff" /> inactive only</label></div>
+      <div id="gatesOut"></div>
+    </div>
+    <div class="pane" id="pane-perf"><div id="perfOut"></div><canvas id="spark" width="600" height="128"></canvas>
+      <div class="note">Frame cost of the lane(s) on screen, last 180 frames; the line is the 20 ms budget (DESIGN). Browser timings run a little slower than node.</div></div>
+  </aside>
+</main>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script type="module" src="app/viewer.js"></script>
+</body>
+</html>
